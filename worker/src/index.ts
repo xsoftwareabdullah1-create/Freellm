@@ -83,8 +83,10 @@ async function authenticate(request: Request, env: Env): Promise<Account | null>
 async function listModels(env: Env): Promise<Response> {
   const { results } = await env.DB.prepare(
     `SELECT m.id, m.display_name FROM models m
-     JOIN providers p ON p.id = m.provider_id
-     WHERE m.enabled = 1 AND p.enabled = 1 ORDER BY p.priority ASC, m.display_name ASC`
+     JOIN model_routes mr ON mr.model_id = m.id
+     JOIN providers p ON p.id = mr.provider_id
+     WHERE m.enabled = 1 AND mr.enabled = 1 AND p.enabled = 1
+     GROUP BY m.id ORDER BY MIN(mr.priority) ASC, m.display_name ASC`
   ).all<{ id: string; display_name: string }>();
   return json({ object: "list", data: results.map((m) => ({ id: m.id, object: "model", created: 0, owned_by: "freellm", name: m.display_name })) });
 }
@@ -109,10 +111,12 @@ async function chatCompletions(request: Request, env: Env, account: Account): Pr
 
   const routes = await env.DB.prepare(
     `SELECT p.id AS provider_id, p.name AS provider_name, p.base_url,
-            p.encrypted_secret, m.upstream_model_id, m.id AS model_id
-     FROM models m JOIN providers p ON p.id = m.provider_id
-     WHERE m.id = ? AND m.enabled = 1 AND p.enabled = 1
-     ORDER BY p.priority ASC`
+            p.encrypted_secret, mr.upstream_model_id, m.id AS model_id
+     FROM models m
+     JOIN model_routes mr ON mr.model_id = m.id
+     JOIN providers p ON p.id = mr.provider_id
+     WHERE m.id = ? AND m.enabled = 1 AND mr.enabled = 1 AND p.enabled = 1
+     ORDER BY mr.priority ASC, p.priority ASC`
   ).bind(body.model).all<Route>();
 
   if (!routes.results.length) {
