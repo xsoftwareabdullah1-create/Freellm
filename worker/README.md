@@ -7,11 +7,11 @@ Cloudflare Worker API runtime backed by D1. GitHub Pages is not an API host; dep
 1. Install Node.js 20+ and npm.
 2. Run `npm install` in this directory.
 3. Create a D1 database and replace the placeholder database ID in `wrangler.toml`.
-4. Apply the schema: `npx wrangler d1 execute freellm --file=../database/schema.sql`.
+4. Apply the migration: `npx wrangler d1 migrations apply freellm`.
 5. Set secrets using `wrangler secret put ENCRYPTION_KEY`, `wrangler secret put API_KEY_PEPPER`, and `wrangler secret put SESSION_SECRET`; never put credentials in source files.
 6. Run `npm run dev` locally.
 
-The current repository foundation does not yet implement account authentication, provider adapters, or production chat routing. Those are the next implementation slices.
+The current MVP implements account registration/login, API-key management, admin provider/model setup, non-streaming OpenAI-compatible chat requests, and basic provider failover. It is not production-ready yet: streaming, email verification, password recovery, abuse controls, atomic quota reservations, provider health checks, and broader API compatibility remain unfinished.
 
 ## Account API
 
