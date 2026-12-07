@@ -62,6 +62,16 @@
       <div class="section-head"><h2>Available models</h2><span id="modelCount">—</span></div>
       <div id="models" class="models"><p class="empty">Connect a gateway to load its model catalog.</p></div>
     </section>
+    <section class="panel">
+      <h2>API playground</h2>
+      <label for="chatModel">Model</label>
+      <select id="chatModel"><option value="">Connect a gateway first</option></select>
+      <label for="prompt">Message</label>
+      <textarea id="prompt" rows="5" placeholder="Ask the selected AI model…"></textarea>
+      <button id="sendPrompt">Send request</button>
+      <p id="chatStatus" role="status"></p>
+      <pre id="chatOutput" class="chat-output">Your model response will appear here.</pre>
+    </section>
     <section class="quota">
       <div><p class="eyebrow">MONTHLY ACCOUNT TARGET</p><h2>12B tokens</h2><p>Per account · monthly quota target</p></div>
       <p class="quota-note">Actual inference availability depends on connected providers' free-tier limits and capacity. A displayed allowance is not a guarantee of upstream tokens.</p>
