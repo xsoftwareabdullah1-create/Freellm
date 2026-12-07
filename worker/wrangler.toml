@@ -14,3 +14,5 @@ migrations_dir = "../database/migrations"
 # Set secrets with Wrangler, never commit them:
 # wrangler secret put ENCRYPTION_KEY
 # wrangler secret put API_KEY_PEPPER
+# wrangler secret put SESSION_SECRET
+# Set ADMIN_EMAIL in [vars] to your own admin login email
