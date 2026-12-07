@@ -3,6 +3,7 @@ interface Env {
   APP_NAME: string;
   ENCRYPTION_KEY: string;
   API_KEY_PEPPER: string;
+  SESSION_SECRET: string;
 }
 
 type Account = {
@@ -171,7 +172,116 @@ async function chatCompletions(request: Request, env: Env, account: Account): Pr
   return json({ error: { message: "All configured routes are currently unavailable", type: "upstream_unavailable", last_status: lastStatus } }, 503);
 }
 
-export default {
+
+type SessionAccount = { id: string; email: string; monthly_token_limit: number; monthly_tokens_used: number; quota_period: string };
+
+function b64url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+}
+function fromB64url(value: string): Uint8Array {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  return Uint8Array.from(atob(normalized + "=".repeat((4 - normalized.length % 4) % 4)), c => c.charCodeAt(0));
+}
+async function passwordHash(password: string, salt: Uint8Array): Promise<string> {
+  const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, material, 256);
+  return "pbkdf2_sha256$210000$" + b64url(salt) + "$" + b64url(new Uint8Array(bits));
+}
+async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const parts = stored.split("$");
+  if (parts.length !== 4 || parts[0] !== "pbkdf2_sha256" || parts[1] !== "210000") return false;
+  const expected = fromB64url(parts[3]);
+  const actual = fromB64url((await passwordHash(password, fromB64url(parts[2]))).split("$")[3]);
+  if (actual.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < actual.length; i++) diff |= actual[i] ^ expected[i];
+  return diff === 0;
+}
+async function signSession(account: SessionAccount, secret: string): Promise<string> {
+  const payload = b64url(new TextEncoder().encode(JSON.stringify({ sub: account.id, email: account.email, exp: Math.floor(Date.now()/1000) + 60*60*24*7 })));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
+  return payload + "." + b64url(signature);
+}
+async function verifySession(request: Request, env: Env): Promise<SessionAccount | null> {
+  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "").trim();
+  if (!token || !env.SESSION_SECRET) return null;
+  const parts = token.split(".");
+  if (parts.length !== 2) return null;
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const valid = await crypto.subtle.verify("HMAC", key, fromB64url(parts[1]), new TextEncoder().encode(parts[0]));
+  if (!valid) return null;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(fromB64url(parts[0]))) as { sub: string; exp: number };
+    if (!payload.sub || payload.exp < Math.floor(Date.now()/1000)) return null;
+    return await env.DB.prepare("SELECT id, email, monthly_token_limit, monthly_tokens_used, quota_period FROM accounts WHERE id = ?")
+      .bind(payload.sub).first<SessionAccount>();
+  } catch { return null; }
+}
+async function authBody(request: Request): Promise<{email:string; password:string} | null> {
+  try {
+    const body = await request.json() as {email?:unknown; password?:unknown};
+    if (typeof body.email !== "string" || typeof body.password !== "string") return null;
+    const email = body.email.trim().toLowerCase();
+    if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || body.password.length < 10 || body.password.length > 128) return null;
+    return { email, password: body.password };
+  } catch { return null; }
+}
+async function register(request: Request, env: Env): Promise<Response> {
+  const input = await authBody(request);
+  if (!input) return json({ error: { message: "Provide a valid email and a password of 10–128 characters", type: "invalid_request_error" } }, 400);
+  const exists = await env.DB.prepare("SELECT id FROM accounts WHERE email = ?").bind(input.email).first();
+  if (exists) return json({ error: { message: "An account with this email already exists", type: "account_exists" } }, 409);
+  const id = crypto.randomUUID();
+  const period = new Date().toISOString().slice(0,7);
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const hash = await passwordHash(input.password, salt);
+  try {
+    await env.DB.prepare("INSERT INTO accounts (id,email,password_hash,monthly_token_limit,monthly_tokens_used,quota_period) VALUES (?,?,?,12000000000,0,?)")
+      .bind(id,input.email,hash,period).run();
+  } catch {
+    return json({ error: { message: "Could not create account. The email may already be registered.", type: "registration_failed" } }, 409);
+  }
+  const account: SessionAccount = { id, email: input.email, monthly_token_limit: 12000000000, monthly_tokens_used: 0, quota_period: period };
+  return json({ account: publicAccount(account), access_token: await signSession(account,env.SESSION_SECRET), token_type: "Bearer", expires_in: 604800 }, 201);
+}
+async function login(request: Request, env: Env): Promise<Response> {
+  let body: {email?:string;password?:string};
+  try { body = await request.json() as {email?:string;password?:string}; } catch { return json({error:{message:"Invalid JSON",type:"invalid_request_error"}},400); }
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  const row = await env.DB.prepare("SELECT id,email,password_hash,monthly_token_limit,monthly_tokens_used,quota_period FROM accounts WHERE email = ?")
+    .bind(email).first<SessionAccount & {password_hash:string}>();
+  if (!row || !(await verifyPassword(password,row.password_hash))) return json({error:{message:"Email or password is incorrect",type:"authentication_error"}},401);
+  const account: SessionAccount = {id:row.id,email:row.email,monthly_token_limit:row.monthly_token_limit,monthly_tokens_used:row.monthly_tokens_used,quota_period:row.quota_period};
+  return json({account:publicAccount(account),access_token:await signSession(account,env.SESSION_SECRET),token_type:"Bearer",expires_in:604800});
+}
+function publicAccount(a: SessionAccount) {
+  return { id:a.id,email:a.email,monthly_token_limit:a.monthly_token_limit,monthly_tokens_used:a.monthly_tokens_used,monthly_tokens_remaining:Math.max(0,a.monthly_token_limit-a.monthly_tokens_used),quota_period:a.quota_period };
+}
+async function createApiKey(request: Request, env: Env, account: SessionAccount): Promise<Response> {
+  let label = "Default";
+  try { const body = await request.json() as {label?:unknown}; if (typeof body.label === "string" && body.label.trim()) label = body.label.trim().slice(0,64); } catch {}
+  const raw = "freellm_" + b64url(crypto.getRandomValues(new Uint8Array(32)));
+  const id = crypto.randomUUID();
+  const keyHash = await sha256(raw + env.API_KEY_PEPPER);
+  await env.DB.prepare("INSERT INTO api_keys (id,account_id,key_prefix,key_hash,label) VALUES (?,?,?,?,?)")
+    .bind(id,account.id,raw.slice(0,16),keyHash,label).run();
+  return json({id,label,key:raw,warning:"Copy this key now. It will not be shown again."},201);
+}
+async function listApiKeys(env: Env, account: SessionAccount): Promise<Response> {
+  const rows = await env.DB.prepare("SELECT id,key_prefix,label,created_at FROM api_keys WHERE account_id = ? AND revoked_at IS NULL ORDER BY created_at DESC")
+    .bind(account.id).all<{id:string;key_prefix:string;label:string;created_at:string}>();
+  return json({data:rows.results});
+}
+async function revokeApiKey(request: Request, env: Env, account: SessionAccount, keyId: string): Promise<Response> {
+  const result = await env.DB.prepare("UPDATE api_keys SET revoked_at = CURRENT_TIMESTAMP WHERE id = ? AND account_id = ? AND revoked_at IS NULL")
+    .bind(keyId,account.id).run();
+  return result.meta.changes ? json({revoked:true}) : json({error:{message:"API key not found",type:"not_found"}},404);
+}
+\nexport default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get("origin");
     const cors = corsHeaders(origin);
@@ -181,6 +291,23 @@ export default {
       let response: Response;
       if (url.pathname === "/health" && request.method === "GET") {
         response = json({ status: "ok", service: "Freellm Gateway", timestamp: new Date().toISOString() });
+      } else if (url.pathname === "/auth/register" && request.method === "POST") {
+        response = await register(request, env);
+      } else if (url.pathname === "/auth/login" && request.method === "POST") {
+        response = await login(request, env);
+      } else if (url.pathname === "/auth/me" && request.method === "GET") {
+        const session = await verifySession(request, env);
+        response = session ? json({account:publicAccount(session)}) : json({error:{message:"Invalid or expired session",type:"authentication_error"}},401);
+      } else if (url.pathname === "/auth/api-keys" && request.method === "GET") {
+        const session = await verifySession(request, env);
+        response = session ? await listApiKeys(env,session) : json({error:{message:"Invalid or expired session",type:"authentication_error"}},401);
+      } else if (url.pathname === "/auth/api-keys" && request.method === "POST") {
+        const session = await verifySession(request, env);
+        response = session ? await createApiKey(request,env,session) : json({error:{message:"Invalid or expired session",type:"authentication_error"}},401);
+      } else if (url.pathname.startsWith("/auth/api-keys/") && request.method === "DELETE") {
+        const session = await verifySession(request, env);
+        const keyId = url.pathname.slice("/auth/api-keys/".length);
+        response = session ? await revokeApiKey(request,env,session,keyId) : json({error:{message:"Invalid or expired session",type:"authentication_error"}},401);
       } else if (url.pathname === "/v1/models" && request.method === "GET") {
         const account = await authenticate(request, env);
         response = account ? await listModels(env) : json({ error: { message: "Invalid API key", type: "authentication_error" } }, 401);
