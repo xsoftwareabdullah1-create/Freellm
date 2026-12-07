@@ -23,6 +23,14 @@ type Route = {
   model_id: string;
 };
 
+
+function asBuffer(bytes: Uint8Array): ArrayBuffer {
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+function encodedBuffer(value: string): ArrayBuffer {
+  return asBuffer(new TextEncoder().encode(value));
+}
+
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(data), {
     status,
@@ -56,8 +64,8 @@ async function decryptProviderSecret(payload: string, encodedKey: string): Promi
   if (packed.byteLength < 29) throw new Error("Invalid encrypted provider credential");
   const iv = packed.slice(0, 12);
   const ciphertext = packed.slice(12);
-  const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["decrypt"]);
-  const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ciphertext);
+  const key = await crypto.subtle.importKey("raw", asBuffer(rawKey), "AES-GCM", false, ["decrypt"]);
+  const clear = await crypto.subtle.decrypt({ name: "AES-GCM", iv: asBuffer(iv) }, key, asBuffer(ciphertext));
   return new TextDecoder().decode(clear);
 }
 
@@ -179,7 +187,7 @@ type SessionAccount = { id: string; email: string; monthly_token_limit: number; 
 function b64url(bytes: Uint8Array): string {
   let binary = "";
   for (const b of bytes) binary += String.fromCharCode(b);
-  return btoa(binary).replace(/=/g, "").replace(/\\+/g, "-").replace(/\\//g, "_");
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
 }
 function fromB64url(value: string): Uint8Array {
   const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
@@ -187,7 +195,7 @@ function fromB64url(value: string): Uint8Array {
 }
 async function passwordHash(password: string, salt: Uint8Array): Promise<string> {
   const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
-  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt, iterations: 210000, hash: "SHA-256" }, material, 256);
+  const bits = await crypto.subtle.deriveBits({ name: "PBKDF2", salt: asBuffer(salt), iterations: 210000, hash: "SHA-256" }, material, 256);
   return "pbkdf2_sha256$210000$" + b64url(salt) + "$" + b64url(new Uint8Array(bits));
 }
 async function verifyPassword(password: string, stored: string): Promise<boolean> {
@@ -202,17 +210,17 @@ async function verifyPassword(password: string, stored: string): Promise<boolean
 }
 async function signSession(account: SessionAccount, secret: string): Promise<string> {
   const payload = b64url(new TextEncoder().encode(JSON.stringify({ sub: account.id, email: account.email, exp: Math.floor(Date.now()/1000) + 60*60*24*7 })));
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload)));
+  const key = await crypto.subtle.importKey("raw", encodedBuffer(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", key, encodedBuffer(payload)));
   return payload + "." + b64url(signature);
 }
 async function verifySession(request: Request, env: Env): Promise<SessionAccount | null> {
-  const token = request.headers.get("authorization")?.replace(/^Bearer\\s+/i, "").trim();
+  const token = request.headers.get("authorization")?.replace(/^Bearer\s+/i, "").trim();
   if (!token || !env.SESSION_SECRET) return null;
   const parts = token.split(".");
   if (parts.length !== 2) return null;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
-  const valid = await crypto.subtle.verify("HMAC", key, fromB64url(parts[1]), new TextEncoder().encode(parts[0]));
+  const key = await crypto.subtle.importKey("raw", encodedBuffer(env.SESSION_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["verify"]);
+  const valid = await crypto.subtle.verify("HMAC", key, asBuffer(fromB64url(parts[1])), encodedBuffer(parts[0]));
   if (!valid) return null;
   try {
     const payload = JSON.parse(new TextDecoder().decode(fromB64url(parts[0]))) as { sub: string; exp: number };
