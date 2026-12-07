@@ -6,6 +6,8 @@ Freellm is an independent, OpenAI-compatible multi-provider AI gateway for web a
 
 ## Planned capabilities
 
+- Email/password accounts with signed sessions
+- Personal Freellm API key creation, listing and revocation
 - One Freellm API key for compatible clients
 - OpenAI-compatible chat completions and model listing
 - Provider adapters with health checks, rate-limit awareness and failover
@@ -29,4 +31,4 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) and [worker/README.md](worker/README.md).
 
 ## Status
 
-Early foundation. Authentication, provider adapters, production-grade streaming, quotas, and deployment must be completed and tested before public use.
+Early foundation. Basic account registration/login and API-key management are implemented. Provider adapters, production-grade streaming, atomic quota enforcement, email verification, password recovery, abuse controls, and deployment must be completed and tested before public use.
