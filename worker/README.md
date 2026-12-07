@@ -23,3 +23,20 @@ The current repository foundation does not yet implement account authentication,
 - `DELETE /auth/api-keys/:id` — revoke an owned key
 
 The session token is signed with `SESSION_SECRET`. The password hash uses PBKDF2-SHA-256 with 210,000 iterations and a per-account random salt. This initial account slice does not yet include email verification, password reset, session revocation, CAPTCHA, or distributed rate limiting; deploy only after adding those protections.
+
+## Required runtime configuration
+
+Set these secrets before using accounts and provider routing:
+
+- `ENCRYPTION_KEY`: base64-encoded 32 random bytes for AES-256-GCM.
+- `API_KEY_PEPPER`: long random secret used when hashing Freellm API keys.
+- `SESSION_SECRET`: long random secret used to sign seven-day sessions.
+
+Configure `ADMIN_EMAIL` in Worker variables. Only the account whose email exactly matches this value can manage providers and models. Generate secrets locally (for example, `openssl rand -base64 32`) and never commit them.
+
+Admin endpoints:
+- `GET /admin/providers` — list provider metadata (never returns credentials).
+- `POST /admin/providers` — add an HTTPS OpenAI-compatible provider; its API key is encrypted before storage.
+- `POST /admin/models` — add a public model alias and a provider route.
+
+The initial account system does not yet include email verification, password reset, session revocation, CAPTCHA, or distributed rate limiting. The gateway is an MVP and must receive security review and abuse controls before public launch.
