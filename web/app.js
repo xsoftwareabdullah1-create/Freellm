@@ -50,3 +50,71 @@ connect.addEventListener("click", async () => {
     connect.disabled = false;
   }
 });
+
+let sessionToken = "";
+let accountId = "";
+async function authRequest(path, method, body) {
+  const response = await fetch(baseUrl() + path, {
+    method,
+    headers: { "content-type": "application/json", ...(sessionToken ? { Authorization: "Bearer " + sessionToken } : {}) },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data?.error?.message || "Request failed (" + response.status + ")");
+  return data;
+}
+async function accountAction(path) {
+  const email = $("email").value.trim();
+  const password = $("password").value;
+  if (!baseUrl() || !email || !password) {
+    $("accountStatus").textContent = "Enter gateway URL, email and password first.";
+    return;
+  }
+  try {
+    const data = await authRequest(path, "POST", {email,password});
+    sessionToken = data.access_token;
+    accountId = data.account.id;
+    $("accountStatus").textContent = "Signed in as " + data.account.email;
+    $("accountPanel").hidden = false;
+    showQuota(data.account);
+    await refreshKeys();
+  } catch (error) {
+    $("accountStatus").textContent = error.message;
+  }
+}
+function showQuota(account) {
+  const used = Number(account.monthly_tokens_used || 0).toLocaleString();
+  const limit = Number(account.monthly_token_limit || 0).toLocaleString();
+  const remaining = Number(account.monthly_tokens_remaining || 0).toLocaleString();
+  $("quotaSummary").textContent = "Monthly usage: " + used + " / " + limit + " tokens · Remaining: " + remaining;
+}
+async function refreshKeys() {
+  const data = await authRequest("/auth/api-keys", "GET");
+  const root = $("keyList");
+  root.replaceChildren();
+  for (const key of data.data || []) {
+    const row = document.createElement("div");
+    row.className = "key-row";
+    const label = document.createElement("span");
+    label.textContent = key.label + " · " + key.key_prefix + "…";
+    const revoke = document.createElement("button");
+    revoke.className = "secondary small";
+    revoke.textContent = "Revoke";
+    revoke.addEventListener("click", async () => {
+      try { await authRequest("/auth/api-keys/" + encodeURIComponent(key.id), "DELETE"); await refreshKeys(); }
+      catch (error) { $("accountStatus").textContent = error.message; }
+    });
+    row.append(label,revoke);
+    root.append(row);
+  }
+}
+$("register").addEventListener("click", () => accountAction("/auth/register"));
+$("login").addEventListener("click", () => accountAction("/auth/login"));
+$("createKey").addEventListener("click", async () => {
+  try {
+    const result = await authRequest("/auth/api-keys","POST",{label:$("keyLabel").value.trim()});
+    $("newKey").hidden = false;
+    $("newKey").textContent = "Copy this key now — it will not be shown again: " + result.key;
+    await refreshKeys();
+  } catch (error) { $("accountStatus").textContent = error.message; }
+});
