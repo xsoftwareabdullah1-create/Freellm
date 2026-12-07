@@ -33,6 +33,19 @@
         <button id="createKey">Generate API key</button>
         <p id="newKey" class="key-result" hidden></p>
         <div id="keyList"></div>
+        <section id="adminPanel" hidden class="admin-tools">
+          <h3>Admin · Provider management</h3>
+          <label for="providerName">Provider name</label><input id="providerName" placeholder="Provider name">
+          <label for="providerUrl">OpenAI-compatible base URL</label><input id="providerUrl" type="url" placeholder="https://api.example.com/v1">
+          <label for="providerSecret">Provider API key</label><input id="providerSecret" type="password" autocomplete="off">
+          <button id="addProvider">Add encrypted provider</button>
+          <p id="providerResult"></p>
+          <label for="modelProvider">Provider</label><select id="modelProvider"><option value="">Select provider</option></select>
+          <label for="publicModelId">Freellm model ID</label><input id="publicModelId" placeholder="freellm-chat">
+          <label for="displayModelName">Display name</label><input id="displayModelName" placeholder="Freellm Chat">
+          <label for="upstreamModelId">Upstream model ID</label><input id="upstreamModelId" placeholder="provider-model-name">
+          <button id="addModel">Add model route</button>
+        </section>
       </div>
     </section>
     <section class="panel">
