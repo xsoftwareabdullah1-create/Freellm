@@ -19,6 +19,23 @@
       <p class="sub">Connect your Freellm gateway to inspect available models and test your API connection.</p>
     </section>
     <section class="panel">
+      <h2>Freellm account</h2>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+      <label for="password">Password (10+ characters)</label>
+      <input id="password" type="password" autocomplete="current-password" placeholder="Your password">
+      <div class="auth-actions"><button id="register">Create account</button><button class="secondary" id="login">Log in</button></div>
+      <p id="accountStatus" role="status"></p>
+      <div id="accountPanel" hidden>
+        <p id="quotaSummary"></p>
+        <label for="keyLabel">New API key label</label>
+        <input id="keyLabel" maxlength="64" placeholder="My app">
+        <button id="createKey">Generate API key</button>
+        <p id="newKey" class="key-result" hidden></p>
+        <div id="keyList"></div>
+      </div>
+    </section>
+    <section class="panel">
       <h2>Connect gateway</h2>
       <label for="gateway">Gateway URL</label>
       <input id="gateway" type="url" placeholder="https://your-worker.workers.dev">
