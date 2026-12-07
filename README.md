@@ -16,6 +16,12 @@ Freellm is an independent, OpenAI-compatible multi-provider AI gateway for web a
 - Admin dashboard, playground, model catalog and usage analytics
 - Web client and native Android client
 
+## Live web frontend
+
+https://xsoftwareabdullah1-create.github.io/Freellm/
+
+The static frontend is deployed. The API Worker and D1 database still need your Cloudflare account configuration and secrets before account/API requests can work end-to-end.
+
 ## Architecture
 
 - `worker/`: TypeScript gateway API (Cloudflare Workers runtime)
