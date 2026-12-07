@@ -1,0 +1,32 @@
+# Freellm
+
+Freellm is an independent, OpenAI-compatible multi-provider AI gateway for web and Android clients.
+
+> **Important:** the 12-billion-token monthly allowance is a product quota target per account, not a promise that free upstream inference capacity is already funded. Actual requests are limited by the connected providers' published quotas and availability.
+
+## Planned capabilities
+
+- One Freellm API key for compatible clients
+- OpenAI-compatible chat completions and model listing
+- Provider adapters with health checks, rate-limit awareness and failover
+- Encrypted upstream credentials; secrets never shipped to browsers or APKs
+- Per-user monthly token accounting (target: 12,000,000,000 tokens)
+- Admin dashboard, playground, model catalog and usage analytics
+- Web client and native Android client
+
+## Architecture
+
+- `worker/`: TypeScript gateway API (Cloudflare Workers runtime)
+- `database/`: Cloudflare D1 schema and migrations
+- `web/`: static dashboard, deployable to GitHub Pages
+- `android/`: native Java/XML Android client
+
+GitHub Pages hosts only the static web frontend. The API runs separately on the Worker.
+
+## Development
+
+See [ARCHITECTURE.md](ARCHITECTURE.md) and [worker/README.md](worker/README.md).
+
+## Status
+
+Early foundation. Authentication, provider adapters, production-grade streaming, quotas, and deployment must be completed and tested before public use.
