@@ -118,3 +118,49 @@ $("createKey").addEventListener("click", async () => {
     await refreshKeys();
   } catch (error) { $("accountStatus").textContent = error.message; }
 });
+
+async function loadAdminPanel() {
+  try {
+    const data = await authRequest("/admin/providers","GET");
+    $("adminPanel").hidden = false;
+    const select = $("modelProvider");
+    select.replaceChildren();
+    for (const provider of data.data || []) {
+      const option = document.createElement("option");
+      option.value = provider.id;
+      option.textContent = provider.name + (provider.enabled ? "" : " (disabled)");
+      if (!provider.enabled) option.disabled = true;
+      select.append(option);
+    }
+  } catch {
+    $("adminPanel").hidden = true;
+  }
+}
+const originalAccountAction = accountAction;
+accountAction = async function(path) {
+  await originalAccountAction(path);
+  if (sessionToken) await loadAdminPanel();
+};
+$("addProvider").addEventListener("click", async () => {
+  try {
+    const result = await authRequest("/admin/providers","POST",{
+      name:$("providerName").value.trim(),
+      base_url:$("providerUrl").value.trim(),
+      api_key:$("providerSecret").value
+    });
+    $("providerResult").textContent = "Provider added: " + result.id;
+    $("providerSecret").value = "";
+    await loadAdminPanel();
+  } catch(error) { $("providerResult").textContent = error.message; }
+});
+$("addModel").addEventListener("click", async () => {
+  try {
+    const result = await authRequest("/admin/models","POST",{
+      id:$("publicModelId").value.trim(),
+      display_name:$("displayModelName").value.trim(),
+      provider_id:$("modelProvider").value,
+      upstream_model_id:$("upstreamModelId").value.trim()
+    });
+    $("providerResult").textContent = "Model route added: " + result.model_id;
+  } catch(error) { $("providerResult").textContent = error.message; }
+});
