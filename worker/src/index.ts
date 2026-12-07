@@ -282,7 +282,8 @@ async function revokeApiKey(request: Request, env: Env, account: SessionAccount,
     .bind(keyId,account.id).run();
   return result.meta.changes ? json({revoked:true}) : json({error:{message:"API key not found",type:"not_found"}},404);
 }
-\n
+
+
 async function encryptProviderSecret(secret: string, encodedKey: string): Promise<string> {
   const rawKey = decodeBase64(encodedKey);
   if (rawKey.byteLength !== 32) throw new Error("ENCRYPTION_KEY must decode to 32 bytes");
@@ -316,7 +317,7 @@ async function addProvider(request: Request, env: Env): Promise<Response> {
   const encrypted = await encryptProviderSecret(body.api_key.trim(),env.ENCRYPTION_KEY);
   const priority = Number.isInteger(body.priority) ? Math.max(1,Math.min(10000,Number(body.priority))) : 100;
   await env.DB.prepare("INSERT INTO providers (id,name,base_url,encrypted_secret,enabled,priority) VALUES (?,?,?,?,1,?)")
-    .bind(id,body.name.trim().slice(0,80),parsed.toString().replace(/\\/$/,""),encrypted,priority).run();
+    .bind(id,body.name.trim().slice(0,80),parsed.toString().replace(/\/+$/, ""), encrypted, priority).run();
   return json({id,name:body.name.trim().slice(0,80),base_url:parsed.toString(),enabled:true,priority},201);
 }
 async function addModelRoute(request: Request, env: Env): Promise<Response> {
@@ -344,7 +345,8 @@ async function addModelRoute(request: Request, env: Env): Promise<Response> {
   }
   return json({model_id:modelId,route_id:routeId,created:true},201);
 }
-\nexport default {
+
+export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const origin = request.headers.get("origin");
     const cors = corsHeaders(origin);
