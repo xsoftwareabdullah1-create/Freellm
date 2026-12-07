@@ -296,8 +296,8 @@ async function encryptProviderSecret(secret: string, encodedKey: string): Promis
   const rawKey = decodeBase64(encodedKey);
   if (rawKey.byteLength !== 32) throw new Error("ENCRYPTION_KEY must decode to 32 bytes");
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt"]);
-  const encrypted = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv},key,new TextEncoder().encode(secret)));
+  const key = await crypto.subtle.importKey("raw", asBuffer(rawKey), "AES-GCM", false, ["encrypt"]);
+  const encrypted = new Uint8Array(await crypto.subtle.encrypt({name:"AES-GCM",iv:asBuffer(iv)},key,encodedBuffer(secret)));
   const packed = new Uint8Array(iv.length + encrypted.length);
   packed.set(iv); packed.set(encrypted,iv.length);
   let binary = ""; for (const b of packed) binary += String.fromCharCode(b);
