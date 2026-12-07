@@ -26,6 +26,14 @@ connect.addEventListener("click", async () => {
     const data = await response.json();
     if (!response.ok) throw new Error(data?.error?.message || "Connection failed (" + response.status + ")");
     const items = Array.isArray(data.data) ? data.data : [];
+    const chatModel = $("chatModel");
+    chatModel.replaceChildren();
+    for (const item of items) {
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = item.id;
+      chatModel.append(option);
+    }
     models.replaceChildren();
     if (!items.length) {
       const empty = document.createElement("p");
@@ -163,4 +171,34 @@ $("addModel").addEventListener("click", async () => {
     });
     $("providerResult").textContent = "Model route added: " + result.model_id;
   } catch(error) { $("providerResult").textContent = error.message; }
+});
+
+$("sendPrompt").addEventListener("click", async () => {
+  const base = baseUrl();
+  const key = apiKey.value.trim();
+  const model = $("chatModel").value;
+  const prompt = $("prompt").value.trim();
+  if (!base || !key || !model || !prompt) {
+    $("chatStatus").textContent = "Connect the gateway, choose a model and enter a message.";
+    return;
+  }
+  $("sendPrompt").disabled = true;
+  $("chatStatus").textContent = "Waiting for model response…";
+  $("chatOutput").textContent = "";
+  try {
+    const response = await fetch(base + "/v1/chat/completions", {
+      method: "POST",
+      headers: { "content-type": "application/json", Authorization: "Bearer " + key },
+      body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], stream: false })
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data?.error?.message || "Request failed (" + response.status + ")");
+    const answer = data?.choices?.[0]?.message?.content;
+    $("chatOutput").textContent = typeof answer === "string" ? answer : JSON.stringify(data,null,2);
+    $("chatStatus").textContent = "Completed · " + (data?.usage?.total_tokens ?? "token usage unavailable") + " tokens";
+  } catch(error) {
+    $("chatStatus").textContent = error instanceof Error ? error.message : "Request failed.";
+  } finally {
+    $("sendPrompt").disabled = false;
+  }
 });
