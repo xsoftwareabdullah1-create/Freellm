@@ -1,0 +1,1 @@
+protect();$("gatewayDisplay").value=API();(async()=>{try{const d=await request("/auth/usage");const t=d.tokens||{},r=d.requests||{};$("used").textContent=fmt(t.used);$("remaining").textContent=fmt(t.remaining);$("requests").textContent=fmt(r.total)}catch(e){setMsg("gatewayDisplay",e.message)}})();
