@@ -234,7 +234,7 @@ async function authBody(request: Request): Promise<{email:string; password:strin
     const body = await request.json() as {email?:unknown; password?:unknown};
     if (typeof body.email !== "string" || typeof body.password !== "string") return null;
     const email = body.email.trim().toLowerCase();
-    if (email.length > 254 || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || body.password.length < 10 || body.password.length > 128) return null;
+    if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || body.password.length < 10 || body.password.length > 128) return null;
     return { email, password: body.password };
   } catch { return null; }
 }
@@ -291,6 +291,50 @@ async function revokeApiKey(request: Request, env: Env, account: SessionAccount,
   return result.meta.changes ? json({revoked:true}) : json({error:{message:"API key not found",type:"not_found"}},404);
 }
 
+
+async function usageSummary(env: Env, account: SessionAccount | Account): Promise<Response> {
+  const period = new Date().toISOString().slice(0, 7);
+  const start = period + "-01 00:00:00";
+  const totals = await env.DB.prepare(
+    `SELECT COUNT(*) AS requests,
+            SUM(CASE WHEN status = 'success' THEN 1 ELSE 0 END) AS successful_requests,
+            SUM(CASE WHEN status <> 'success' THEN 1 ELSE 0 END) AS failed_requests,
+            COALESCE(SUM(prompt_tokens), 0) AS prompt_tokens,
+            COALESCE(SUM(completion_tokens), 0) AS completion_tokens,
+            COALESCE(SUM(total_tokens), 0) AS total_tokens,
+            COALESCE(AVG(latency_ms), 0) AS average_latency_ms
+     FROM usage_events WHERE account_id = ? AND created_at >= ?`
+  ).bind(account.id, start).first<{
+    requests: number; successful_requests: number; failed_requests: number;
+    prompt_tokens: number; completion_tokens: number; total_tokens: number; average_latency_ms: number;
+  }>();
+  const providers = await env.DB.prepare(
+    `SELECT COALESCE(p.name, 'Unknown provider') AS provider,
+            COUNT(*) AS requests, COALESCE(SUM(u.total_tokens), 0) AS total_tokens
+     FROM usage_events u LEFT JOIN providers p ON p.id = u.provider_id
+     WHERE u.account_id = ? AND u.created_at >= ?
+     GROUP BY u.provider_id ORDER BY total_tokens DESC`
+  ).bind(account.id, start).all<{provider:string;requests:number;total_tokens:number}>();
+  const limit = Number(account.monthly_token_limit || 0);
+  const used = Number(account.monthly_tokens_used || totals?.total_tokens || 0);
+  return json({
+    period,
+    tokens: {
+      limit,
+      used,
+      remaining: Math.max(0, limit - used),
+      prompt: Number(totals?.prompt_tokens || 0),
+      completion: Number(totals?.completion_tokens || 0)
+    },
+    requests: {
+      total: Number(totals?.requests || 0),
+      successful: Number(totals?.successful_requests || 0),
+      failed: Number(totals?.failed_requests || 0),
+      average_latency_ms: Math.round(Number(totals?.average_latency_ms || 0))
+    },
+    providers: providers.results
+  });
+}
 
 async function encryptProviderSecret(secret: string, encodedKey: string): Promise<string> {
   const rawKey = decodeBase64(encodedKey);
@@ -368,6 +412,9 @@ export default {
         response = await register(request, env);
       } else if (url.pathname === "/auth/login" && request.method === "POST") {
         response = await login(request, env);
+      } else if (url.pathname === "/auth/usage" && request.method === "GET") {
+        const session = await verifySession(request, env);
+        response = session ? await usageSummary(env, session) : json({error:{message:"Invalid or expired session",type:"authentication_error"}},401);
       } else if (url.pathname === "/auth/me" && request.method === "GET") {
         const session = await verifySession(request, env);
         response = session ? json({account:publicAccount(session)}) : json({error:{message:"Invalid or expired session",type:"authentication_error"}},401);
@@ -397,6 +444,9 @@ export default {
       } else if (url.pathname === "/v1/models" && request.method === "GET") {
         const account = await authenticate(request, env);
         response = account ? await listModels(env) : json({ error: { message: "Invalid API key", type: "authentication_error" } }, 401);
+      } else if (url.pathname === "/v1/usage" && request.method === "GET") {
+        const account = await authenticate(request, env);
+        response = account ? await usageSummary(env, account) : json({error:{message:"Invalid API key",type:"authentication_error"}},401);
       } else if (url.pathname === "/v1/chat/completions" && request.method === "POST") {
         const account = await authenticate(request, env);
         response = account ? await chatCompletions(request, env, account) : json({ error: { message: "Invalid API key", type: "authentication_error" } }, 401);
