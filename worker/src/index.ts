@@ -4,7 +4,6 @@ interface Env {
   ENCRYPTION_KEY: string;
   API_KEY_PEPPER: string;
   SESSION_SECRET: string;
-  ADMIN_EMAIL: string;
 }
 
 type Account = {
@@ -347,56 +346,6 @@ async function encryptProviderSecret(secret: string, encodedKey: string): Promis
   let binary = ""; for (const b of packed) binary += String.fromCharCode(b);
   return btoa(binary);
 }
-function isAdmin(account: SessionAccount, env: Env): boolean {
-  return !!env.ADMIN_EMAIL && account.email === env.ADMIN_EMAIL.trim().toLowerCase();
-}
-async function adminProviders(env: Env): Promise<Response> {
-  const rows = await env.DB.prepare("SELECT id,name,base_url,enabled,priority,created_at FROM providers ORDER BY priority ASC")
-    .all<{id:string;name:string;base_url:string;enabled:number;priority:number;created_at:string}>();
-  return json({data:rows.results});
-}
-async function addProvider(request: Request, env: Env): Promise<Response> {
-  let body: {name?:unknown;base_url?:unknown;api_key?:unknown;priority?:unknown};
-  try { body = await request.json() as typeof body; } catch { return json({error:{message:"Invalid JSON",type:"invalid_request_error"}},400); }
-  if (typeof body.name !== "string" || !body.name.trim() || typeof body.base_url !== "string" || typeof body.api_key !== "string" || !body.api_key.trim()) {
-    return json({error:{message:"name, base_url and api_key are required",type:"invalid_request_error"}},400);
-  }
-  let parsed: URL;
-  try { parsed = new URL(body.base_url); } catch { return json({error:{message:"Invalid provider URL",type:"invalid_request_error"}},400); }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) return json({error:{message:"Provider URL must use HTTPS and must not contain embedded credentials",type:"invalid_request_error"}},400);
-  if (!env.ENCRYPTION_KEY) return json({error:{message:"Server encryption is not configured",type:"server_configuration_error"}},503);
-  const id = crypto.randomUUID();
-  const encrypted = await encryptProviderSecret(body.api_key.trim(),env.ENCRYPTION_KEY);
-  const priority = Number.isInteger(body.priority) ? Math.max(1,Math.min(10000,Number(body.priority))) : 100;
-  await env.DB.prepare("INSERT INTO providers (id,name,base_url,encrypted_secret,enabled,priority) VALUES (?,?,?,?,1,?)")
-    .bind(id,body.name.trim().slice(0,80),parsed.toString().replace(/\/+$/, ""), encrypted, priority).run();
-  return json({id,name:body.name.trim().slice(0,80),base_url:parsed.toString(),enabled:true,priority},201);
-}
-async function addModelRoute(request: Request, env: Env): Promise<Response> {
-  let body: {id?:unknown;display_name?:unknown;provider_id?:unknown;upstream_model_id?:unknown;priority?:unknown;supports_streaming?:unknown;supports_tools?:unknown;supports_vision?:unknown};
-  try { body = await request.json() as typeof body; } catch { return json({error:{message:"Invalid JSON",type:"invalid_request_error"}},400); }
-  if (typeof body.id !== "string" || !/^[a-zA-Z0-9._:-]{2,100}$/.test(body.id) ||
-      typeof body.display_name !== "string" || !body.display_name.trim() ||
-      typeof body.provider_id !== "string" || typeof body.upstream_model_id !== "string" || !body.upstream_model_id.trim()) {
-    return json({error:{message:"Valid id, display_name, provider_id and upstream_model_id are required",type:"invalid_request_error"}},400);
-  }
-  const provider = await env.DB.prepare("SELECT id FROM providers WHERE id = ? AND enabled = 1").bind(body.provider_id).first();
-  if (!provider) return json({error:{message:"Provider not found or disabled",type:"not_found"}},404);
-  const priority = Number.isInteger(body.priority) ? Math.max(1,Math.min(10000,Number(body.priority))) : 100;
-  const modelId = body.id.trim();
-  const routeId = crypto.randomUUID();
-  try {
-    await env.DB.batch([
-      env.DB.prepare("INSERT INTO models (id,display_name,supports_streaming,supports_tools,supports_vision,enabled) VALUES (?,?,?,?,?,1) ON CONFLICT(id) DO UPDATE SET display_name=excluded.display_name, supports_streaming=excluded.supports_streaming, supports_tools=excluded.supports_tools, supports_vision=excluded.supports_vision, enabled=1")
-        .bind(modelId,body.display_name.trim().slice(0,100),body.supports_streaming===true?1:0,body.supports_tools===true?1:0,body.supports_vision===true?1:0),
-      env.DB.prepare("INSERT INTO model_routes (id,model_id,provider_id,upstream_model_id,enabled,priority) VALUES (?,?,?,?,1,?)")
-        .bind(routeId,modelId,body.provider_id,body.upstream_model_id.trim().slice(0,160),priority)
-    ]);
-  } catch {
-    return json({error:{message:"Could not add route. This provider/model route may already exist.",type:"conflict"}},409);
-  }
-  return json({model_id:modelId,route_id:routeId,created:true},201);
-}
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -428,19 +377,6 @@ export default {
         const session = await verifySession(request, env);
         const keyId = url.pathname.slice("/auth/api-keys/".length);
         response = session ? await revokeApiKey(request,env,session,keyId) : json({error:{message:"Invalid or expired session",type:"authentication_error"}},401);
-      } else if (url.pathname.startsWith("/admin/")) {
-        const admin = await verifySession(request, env);
-        if (!admin || !isAdmin(admin,env)) {
-          response = json({error:{message:"Admin access required",type:"authorization_error"}},403);
-        } else if (url.pathname === "/admin/providers" && request.method === "GET") {
-          response = await adminProviders(env);
-        } else if (url.pathname === "/admin/providers" && request.method === "POST") {
-          response = await addProvider(request,env);
-        } else if (url.pathname === "/admin/models" && request.method === "POST") {
-          response = await addModelRoute(request,env);
-        } else {
-          response = json({error:{message:"Admin route not found",type:"not_found"}},404);
-        }
       } else if (url.pathname === "/v1/models" && request.method === "GET") {
         const account = await authenticate(request, env);
         response = account ? await listModels(env) : json({ error: { message: "Invalid API key", type: "authentication_error" } }, 401);
