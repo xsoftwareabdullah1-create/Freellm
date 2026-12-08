@@ -1,40 +1,30 @@
 # Freellm
 
-Freellm is an independent, OpenAI-compatible multi-provider AI gateway for web and Android clients.
+Freellm is an independent, public, OpenAI-compatible multi-provider AI gateway for web and Android clients.
 
-> **Important:** the 12-billion-token monthly allowance is a product quota target per account, not a promise that free upstream inference capacity is already funded. Actual requests are limited by the connected providers' published quotas and availability.
+## Public access
 
-## Planned capabilities
-
-- Email/password accounts with signed sessions
-- Personal Freellm API key creation, listing and revocation
-- One Freellm API key for compatible clients
-- OpenAI-compatible chat completions and model listing
-- Provider adapters with health checks, rate-limit awareness and failover
-- Encrypted upstream credentials; secrets never shipped to browsers or APKs
-- Per-user monthly token accounting (target: 12,000,000,000 tokens)
-- Admin dashboard, playground, model catalog and usage analytics
-- Web client and native Android client
+- Anyone can open the website and create an account; there is no administrator invite code, admin email, or admin key.
+- Each account can create and revoke its own Freellm API keys.
+- API keys are personal credentials used to identify the account and enforce its monthly quota. They are not administrator keys.
+- Provider credentials remain server-side and are never sent to browsers or APKs.
+- The current per-account monthly quota target is 12,000,000,000 tokens. This is a quota ceiling, not guaranteed inference capacity; actual availability depends on configured upstream providers and their quotas.
 
 ## Live web frontend
 
 https://xsoftwareabdullah1-create.github.io/Freellm/
 
-The static frontend is deployed. The API Worker and D1 database still need your Cloudflare account configuration and secrets before account/API requests can work end-to-end.
+The static frontend is hosted on GitHub Pages. The API Worker and D1 database must be deployed and configured before public account registration and inference can work end-to-end.
 
 ## Architecture
 
 - `worker/`: TypeScript gateway API (Cloudflare Workers runtime)
 - `database/`: Cloudflare D1 schema and migrations
-- `web/`: static dashboard, deployable to GitHub Pages
+- `web/`: public multi-page dashboard
 - `android/`: native Java/XML Android client
 
-GitHub Pages hosts only the static web frontend. The API runs separately on the Worker.
+GitHub Pages hosts the static frontend. The API runs separately on the Cloudflare Worker. Provider/model routes are provisioned by the platform deployment owner through the database/deployment process, not through a public admin dashboard.
 
-## Development
+## Current limitations
 
-See [ARCHITECTURE.md](ARCHITECTURE.md) and [worker/README.md](worker/README.md).
-
-## Status
-
-Early foundation. Basic account registration/login and API-key management are implemented. Provider adapters, production-grade streaming, atomic quota enforcement, email verification, password recovery, abuse controls, and deployment must be completed and tested before public use.
+This is an early gateway foundation, not yet a production-ready public inference service. Streaming, robust abuse/rate controls, atomic quota reservation, provider health checks, email verification, password recovery, and production deployment checks still need implementation. Public account creation does not imply that upstream model capacity is already connected.
