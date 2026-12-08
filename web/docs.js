@@ -1,0 +1,1 @@
+protect();$("base").textContent=API()+"/v1";
