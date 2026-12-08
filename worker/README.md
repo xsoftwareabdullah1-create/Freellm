@@ -32,8 +32,7 @@ Set these secrets before using accounts and provider routing:
 - `API_KEY_PEPPER`: long random secret used when hashing Freellm API keys.
 - `SESSION_SECRET`: long random secret used to sign seven-day sessions.
 
-Configure `ADMIN_EMAIL` in Worker variables. Only the account whose email exactly matches this value can manage providers and models. Generate secrets locally (for example, `openssl rand -base64 32`) and never commit them.
-
+Configure `
 Admin endpoints:
 - `GET /admin/providers` — list provider metadata (never returns credentials).
 - `POST /admin/providers` — add an HTTPS OpenAI-compatible provider; its API key is encrypted before storage.
