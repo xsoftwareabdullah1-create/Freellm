@@ -85,9 +85,28 @@ async function accountAction(path) {
     $("accountStatus").textContent = "Signed in as " + data.account.email;
     $("accountPanel").hidden = false;
     showQuota(data.account);
+    await refreshUsage();
     await refreshKeys();
   } catch (error) {
     $("accountStatus").textContent = error.message;
+  }
+}
+async function refreshUsage() {
+  try {
+    const usage = await authRequest("/auth/usage", "GET");
+    const t = usage.tokens || {};
+    const r = usage.requests || {};
+    const providers = (usage.providers || []).map(p =>
+      p.provider + ": " + Number(p.total_tokens || 0).toLocaleString() + " tokens"
+    ).join(" · ");
+    $("usageDetails").textContent =
+      "This month: " + Number(t.used || 0).toLocaleString() + " / " +
+      Number(t.limit || 0).toLocaleString() + " tokens · " +
+      Number(r.total || 0).toLocaleString() + " requests · " +
+      Number(r.average_latency_ms || 0).toLocaleString() + " ms average latency" +
+      (providers ? " · Providers: " + providers : "");
+  } catch (error) {
+    $("usageDetails").textContent = "Usage analytics unavailable: " + error.message;
   }
 }
 function showQuota(account) {
