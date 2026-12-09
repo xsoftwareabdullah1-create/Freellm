@@ -7,7 +7,7 @@ const cors = origin => ({
 });
 const reply = (data, status=200) => new Response(JSON.stringify(data), {status,headers:{"content-type":"application/json; charset=utf-8"}});
 const b64 = bytes => { let s=""; for (const b of bytes) s+=String.fromCharCode(b); return btoa(s).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_"); };
-const un64 = value => Uint8Array.from(atob(value.replace(/-/g,"+").replace(/_/g,"/")+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));
+const un64 = value => Uint8Array.from(atob(value.split("-").join("+").split("_").join("/")+"=".repeat((4-value.length%4)%4)),c=>c.charCodeAt(0));
 const enc = value => new TextEncoder().encode(value);
 const hex = bytes => [...new Uint8Array(bytes)].map(x=>x.toString(16).padStart(2,"0")).join("");
 async function hash(value){return hex(await crypto.subtle.digest("SHA-256",enc(value)));}
@@ -17,18 +17,18 @@ async function session(account,secret){const payload=b64(enc(JSON.stringify({sub
 async function getSession(req,env){const token=(req.headers.get("authorization")||"").replace(/^Bearer\s+/i,"");const p=token.split(".");if(p.length!==2)return null;try{const key=await crypto.subtle.importKey("raw",enc(env.SESSION_SECRET),{name:"HMAC",hash:"SHA-256"},false,["verify"]);if(!await crypto.subtle.verify("HMAC",key,un64(p[1]),enc(p[0])))return null;const data=JSON.parse(new TextDecoder().decode(un64(p[0])));if(data.exp<Math.floor(Date.now()/1000))return null;return await env.DB.prepare("SELECT id,email,monthly_token_limit,monthly_tokens_used,quota_period FROM accounts WHERE id=?").bind(data.sub).first();}catch{return null;}}
 function publicAccount(a){return {id:a.id,email:a.email,monthly_token_limit:a.monthly_token_limit,monthly_tokens_used:a.monthly_tokens_used,monthly_tokens_remaining:Math.max(0,a.monthly_token_limit-a.monthly_tokens_used),quota_period:a.quota_period};}
 const providers=[
-{id:"openai",name:"OpenAI",category:"AI model provider",protocol:"OpenAI-compatible API",website:"https://platform.openai.com/",status:"catalogued"},
+{id:"openai",name:"OpenAI",category:"AI model provider",protocol:"OpenAI-compatible API",website:"https://platform.openai.com/",status:"catalog-only"},
 {id:"anthropic",name:"Anthropic",category:"AI model provider",protocol:"Anthropic Messages API adapter needed",website:"https://console.anthropic.com/",status:"adapter-needed"},
-{id:"google",name:"Google Gemini",category:"AI model provider",protocol:"Gemini API / OpenAI-compatible endpoint",website:"https://aistudio.google.com/",status:"catalogued"},
-{id:"groq",name:"Groq",category:"Inference provider",protocol:"OpenAI-compatible API",website:"https://console.groq.com/",status:"catalogued"},
-{id:"mistral",name:"Mistral AI",category:"AI model provider",protocol:"OpenAI-compatible API",website:"https://console.mistral.ai/",status:"catalogued"},
+{id:"google",name:"Google Gemini",category:"AI model provider",protocol:"Gemini API / OpenAI-compatible endpoint",website:"https://aistudio.google.com/",status:"catalog-only"},
+{id:"groq",name:"Groq",category:"Inference provider",protocol:"OpenAI-compatible API",website:"https://console.groq.com/",status:"catalog-only"},
+{id:"mistral",name:"Mistral AI",category:"AI model provider",protocol:"OpenAI-compatible API",website:"https://console.mistral.ai/",status:"catalog-only"},
 {id:"cohere",name:"Cohere",category:"AI model provider",protocol:"Cohere Chat API adapter needed",website:"https://dashboard.cohere.com/",status:"adapter-needed"},
-{id:"xai",name:"xAI",category:"AI model provider",protocol:"OpenAI-compatible API",website:"https://console.x.ai/",status:"catalogued"},
-{id:"deepseek",name:"DeepSeek",category:"AI model provider",protocol:"OpenAI-compatible API",website:"https://platform.deepseek.com/",status:"catalogued"},
-{id:"together",name:"Together AI",category:"Inference provider",protocol:"OpenAI-compatible API",website:"https://api.together.ai/",status:"catalogued"},
-{id:"fireworks",name:"Fireworks AI",category:"Inference provider",protocol:"OpenAI-compatible API",website:"https://fireworks.ai/",status:"catalogued"},
-{id:"cerebras",name:"Cerebras",category:"Inference provider",protocol:"OpenAI-compatible API",website:"https://cloud.cerebras.ai/",status:"catalogued"},
-{id:"openrouter",name:"OpenRouter",category:"Model aggregator",protocol:"OpenAI-compatible API",website:"https://openrouter.ai/",status:"catalogued"}
+{id:"xai",name:"xAI",category:"AI model provider",protocol:"OpenAI-compatible API",website:"https://console.x.ai/",status:"catalog-only"},
+{id:"deepseek",name:"DeepSeek",category:"AI model provider",protocol:"OpenAI-compatible API",website:"https://platform.deepseek.com/",status:"catalog-only"},
+{id:"together",name:"Together AI",category:"Inference provider",protocol:"OpenAI-compatible API",website:"https://api.together.ai/",status:"catalog-only"},
+{id:"fireworks",name:"Fireworks AI",category:"Inference provider",protocol:"OpenAI-compatible API",website:"https://fireworks.ai/",status:"catalog-only"},
+{id:"cerebras",name:"Cerebras",category:"Inference provider",protocol:"OpenAI-compatible API",website:"https://cloud.cerebras.ai/",status:"catalog-only"},
+{id:"openrouter",name:"OpenRouter",category:"Model aggregator",protocol:"OpenAI-compatible API",website:"https://openrouter.ai/",status:"catalog-only"}
 ];
 export default {async fetch(req,env){
  const origin=req.headers.get("origin");const headers=cors(origin);if(req.method==="OPTIONS")return new Response(null,{status:204,headers});
