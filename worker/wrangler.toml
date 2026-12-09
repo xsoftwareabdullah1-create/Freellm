@@ -1,5 +1,5 @@
 name = "freellm-gateway"
-main = "src/index.ts"
+main = "src/runtime.js"
 compatibility_date = "2026-12-01"
 
 [vars]
@@ -8,10 +8,5 @@ APP_NAME = "Freellm"
 [[d1_databases]]
 binding = "DB"
 database_name = "freellm"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "50c443af-2719-462e-bfbf-3e78a16e5fa3"
 migrations_dir = "../database/migrations"
-
-# Set secrets with Wrangler, never commit them:
-# wrangler secret put ENCRYPTION_KEY
-# wrangler secret put API_KEY_PEPPER
-# wrangler secret put SESSION_SECRET
