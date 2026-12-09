@@ -28,6 +28,12 @@ jobs:
           echo "$HEADERS"
           echo "$HEADERS" | grep -qi 'access-control-allow-origin: https://xsoftwareabdullah1-create.github.io'
           echo "$HEADERS" | grep -qi 'access-control-allow-methods:.*POST'
+      - name: Check login API responds over HTTPS
+        run: |
+          set -euo pipefail
+          CODE="$(curl --silent --show-error -o /tmp/login.json -w '%{http_code}' -X POST 'https://freellm-gateway.xsoftwarew1zox.workers.dev/auth/login' -H 'Origin: https://xsoftwareabdullah1-create.github.io' -H 'Content-Type: application/json' --data '{"email":"smoke-test-invalid@example.invalid","password":"not-a-real-password"}')"
+          cat /tmp/login.json
+          test "$CODE" = "401"
       - name: Check provider directory
         run: |
           set -euo pipefail
