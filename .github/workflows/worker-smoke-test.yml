@@ -1,0 +1,38 @@
+name: Freellm Worker Smoke Test
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/worker-smoke-test.yml"
+      - "web/config.js"
+      - "worker/src/runtime.js"
+  workflow_dispatch:
+
+jobs:
+  smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check public health endpoint
+        run: |
+          set -euo pipefail
+          BASE="https://freellm-gateway.xsoftwarew1zox.workers.dev"
+          BODY="$(curl --fail --silent --show-error "$BASE/health")"
+          echo "$BODY"
+          echo "$BODY" | grep -q '"status":"ok"'
+          echo "$BODY" | grep -q '"database":"connected"'
+      - name: Check browser CORS preflight
+        run: |
+          set -euo pipefail
+          HEADERS="$(curl --silent --show-error -D - -o /dev/null -X OPTIONS 'https://freellm-gateway.xsoftwarew1zox.workers.dev/auth/login' -H 'Origin: https://xsoftwareabdullah1-create.github.io' -H 'Access-Control-Request-Method: POST' -H 'Access-Control-Request-Headers: content-type')"
+          echo "$HEADERS"
+          echo "$HEADERS" | grep -qi 'access-control-allow-origin: https://xsoftwareabdullah1-create.github.io'
+          echo "$HEADERS" | grep -qi 'access-control-allow-methods:.*POST'
+      - name: Check provider directory
+        run: |
+          set -euo pipefail
+          BODY="$(curl --fail --silent --show-error 'https://freellm-gateway.xsoftwarew1zox.workers.dev/providers')"
+          echo "$BODY"
+          echo "$BODY" | grep -q '"name":"OpenAI"'
+          echo "$BODY" | grep -q '"name":"Anthropic"'
+          echo "$BODY" | grep -q '"name":"Google Gemini"'
