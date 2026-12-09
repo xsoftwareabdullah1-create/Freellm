@@ -34,6 +34,19 @@ jobs:
           CODE="$(curl --silent --show-error -o /tmp/login.json -w '%{http_code}' -X POST 'https://freellm-gateway.xsoftwarew1zox.workers.dev/auth/login' -H 'Origin: https://xsoftwareabdullah1-create.github.io' -H 'Content-Type: application/json' --data '{"email":"smoke-test-invalid@example.invalid","password":"not-a-real-password"}')"
           cat /tmp/login.json
           test "$CODE" = "401"
+      - name: Test registration and login end to end
+        env:
+          TEST_EMAIL: ci-${{ github.run_id }}@freellm.invalid
+          TEST_PASSWORD: SmokeTest-Only-2026!
+        run: |
+          set -euo pipefail
+          BASE="https://freellm-gateway.xsoftwarew1zox.workers.dev"
+          REGISTER_CODE="$(curl --silent --show-error -o /tmp/register.json -w '%{http_code}' -X POST "$BASE/auth/register" -H 'Origin: https://xsoftwareabdullah1-create.github.io' -H 'Content-Type: application/json' --data "$(jq -n --arg email "$TEST_EMAIL" --arg password "$TEST_PASSWORD" '{email:$email,password:$password}')")"
+          cat /tmp/register.json | jq 'del(.access_token)'
+          test "$REGISTER_CODE" = "201"
+          LOGIN_CODE="$(curl --silent --show-error -o /tmp/login-success.json -w '%{http_code}' -X POST "$BASE/auth/login" -H 'Origin: https://xsoftwareabdullah1-create.github.io' -H 'Content-Type: application/json' --data "$(jq -n --arg email "$TEST_EMAIL" --arg password "$TEST_PASSWORD" '{email:$email,password:$password}')")"
+          cat /tmp/login-success.json | jq 'del(.access_token)'
+          test "$LOGIN_CODE" = "200"
       - name: Check provider directory
         run: |
           set -euo pipefail
